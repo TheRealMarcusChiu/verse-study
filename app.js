@@ -110,21 +110,29 @@ if (typeof document !== 'undefined') {
     const prev = neighbor(books, r, -1), next = neighbor(books, r, 1);
     const navLink = (n, rel, txt) => n ? el('a', { href: `#/${refId(n.b, n.c, n.v)}`, rel }, txt) : el('span');
 
+    const nt = r.b.nt;
+    const sec = (id, ...a) => Object.assign(section(...a), { id, tabIndex: -1 });
+    const jump = el('nav', { class: 'jump', 'aria-label': 'On this page' },
+      el('p', { class: 'tnav' }, el('a', { href: '#kjv' }, 'KJV'), el('a', { href: '#asv' }, 'ASV')),
+      el('p', { class: 'snav' }, el('a', { href: '#parallel' }, 'Parallel'), el('a', { href: '#context' }, 'Context'),
+        el('a', { href: '#crossrefs' }, 'Cross References'), el('a', { href: '#original' }, nt ? 'Greek' : 'Hebrew'),
+        el('a', { href: '#/about' }, 'Sources')));
+
     const head = el('nav', { class: 'pn', 'aria-label': 'Previous and next verse' },
       navLink(prev, 'prev', prev && `◄ ${label(prev.b, prev.c, prev.v)}`),
       el('h1', { tabindex: '-1' }, label(r.b, r.c, r.v)),
       navLink(next, 'next', next && `${label(next.b, next.c, next.v)} ►`));
 
-    const parallel = section('Parallel Verses',
+    const parallel = sec('parallel', 'Parallel Verses',
       ...[['KJV', 'King James Version'], ['ASV', 'American Standard Version']].map(([tr, name]) =>
-        el('div', { class: 'tr' }, el('h3', null, name), el('p', null, verse(tr, r.c, r.v) || '—'))));
+        el('div', { class: 'tr', id: tr.toLowerCase(), tabindex: '-1' }, el('h3', null, name), el('p', null, verse(tr, r.c, r.v) || '—'))));
 
     const ctx = [];
     for (let v = Math.max(1, r.v - 4); v <= Math.min(r.b.v[r.c - 1], r.v + 4); v++) {
       ctx.push(el('li', v === r.v ? { class: 'cur', 'aria-current': 'true' } : null,
         el('a', { href: `#/${refId(r.b, r.c, v)}` }, `${r.c}:${v}`), ' ', verse('KJV', r.c, v)));
     }
-    const context = section('Context', el('ol', { class: 'ctx' }, ctx));
+    const context = sec('context', 'Context', el('ol', { class: 'ctx' }, ctx));
 
     const refs = (xref[`${r.c}:${r.v}`] || []).map(([s]) => xrefLabel(s, books)).filter(Boolean);
     const xItem = x => el('li', null, el('a', { href: `#/${refId(x.a.b, x.a.c, x.a.v)}` }, x.text));
@@ -137,13 +145,12 @@ if (typeof document !== 'undefined') {
       }).catch(() => { p.textContent = ''; });
       return li;
     });
-    const cross = section('Cross References',
+    const cross = sec('crossrefs', 'Cross References',
       refs.length ? el('ul', { class: 'xr' }, top) : el('p', { class: 'note' }, 'No cross references for this verse.'),
       refs.length > 8 ? el('details', null, el('summary', null, `All ${refs.length} cross references`),
         el('ul', { class: 'xr all' }, refs.slice(8).map(xItem))) : null,
       el('p', { class: 'note' }, 'From OpenBible.info, ranked by votes.'));
 
-    const nt = r.b.nt;
     let orig;
     if (!toks) {
       orig = el('p', { class: 'pending' }, `Original-language words for ${r.b.name} ${r.c} are pending: the scheduled import has covered ${Object.keys(progress.tokens.chapters).length} of ${progress.tokens.queue_total} chapters so far.`);
@@ -157,11 +164,11 @@ if (typeof document !== 'undefined') {
           : 'Text: STEP Bible TAHOT (Translators Amalgamated Hebrew OT, based on the Leningrad Codex via WLC). English word glosses are STEPBible’s per-word translations, not an alignment to the KJV or ASV wording above.'),
         nt ? el('p', { class: 'note' }, EDITIONS) : null);
     }
-    const original = section(nt ? 'Greek Text Analysis' : 'Hebrew Text Analysis', orig);
+    const original = sec('original', nt ?'Greek Text Analysis' : 'Hebrew Text Analysis', orig);
 
     const cov = el('p', { class: 'cov' }, `Coverage — base text: KJV + ASV (all ${progress.base.chapters} chapters) · cross references: ${refs.length} for this verse · original words: ${toks ? 'imported' : 'pending'} for this chapter · lexicon: ${progress.lexicon.greek} Greek / ${progress.lexicon.hebrew} Hebrew entries. `, el('a', { href: '#/about' }, 'Details'));
 
-    show([head, el('div', { class: 'cols' }, el('div', null, parallel, original), el('aside', null, context, cross)), cov], label(r.b, r.c, r.v));
+    show([jump, head, el('div', { class: 'cols' }, el('div', null, parallel), el('aside', null, context, cross)), original, cov], label(r.b, r.c, r.v));
   }
 
   function tokList(words, nt, caption) {
@@ -171,7 +178,8 @@ if (typeof document !== 'undefined') {
           el('span', { class: 'w' }, t.w),
           el('span', { class: 'tl', lang: 'en', dir: 'ltr' }, t.t),
           el('span', { class: 'gl', lang: 'en', dir: 'ltr' }, t.g),
-          el('span', { class: 'sn', lang: 'en', dir: 'ltr' }, `${t.s || '—'} · ${t.m}`),
+          el('span', { class: 'mo', lang: 'en', dir: 'ltr' }, t.m),
+          el('span', { class: 'sn', lang: 'en', dir: 'ltr' }, t.s || '—'),
           t.e && t.e !== 'NKO' ? el('span', { class: 'ed', lang: 'en', dir: 'ltr', title: 'Edition mark' }, t.e) : null,
         ];
         const attrs = { class: 'tok', 'data-i': i };
@@ -292,6 +300,12 @@ if (typeof document !== 'undefined') {
   pop.addEventListener('mouseover', () => clearTimeout(hideTimer));
   pop.addEventListener('mouseout', e => { if (!e.relatedTarget?.closest?.('#pop, .tok')) hideSoon(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { const a = popFor; a?.focus(); hidePop(); } });  // focus first: focusin's showPop(a) is then a no-op, so the popover can't reopen
+
+  // in-page section jumps scroll without touching the hash, so the #/ref deep link and history stay put
+  main.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="#"]:not([href^="#/"])'), t = a && $(a.hash.slice(1));
+    if (t) { e.preventDefault(); t.scrollIntoView(); t.focus({ preventScroll: true }); }
+  });
 
   // ---- reference form and pickers ----
   const err = $('qerr');

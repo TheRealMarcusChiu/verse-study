@@ -57,6 +57,31 @@ test('index.html: language, viewport, labelled controls, relative (subpath-safe)
   assert.match(html, /<main id="main"/);
 });
 
+test('header stacks chooser, search, then brand; verse jump links all have targets', () => {
+  const html = read('index.html');
+  assert.ok(html.indexOf('class="pick"') < html.indexOf('id="go"') && html.indexOf('id="go"') < html.indexOf('class="brand"'));
+  const js = read('app.js');
+  const ids = ['kjv', 'asv', ...[...js.matchAll(/sec\('(\w+)'/g)].map(m => m[1])];
+  assert.match(js, /id: tr\.toLowerCase\(\)/);
+  const jumps = [...js.matchAll(/href: '#(\w+)'/g)].map(m => m[1]);
+  assert.equal(jumps.length, 6);
+  for (const id of jumps) assert.ok(ids.includes(id), id);
+});
+
+test('blue text meets WCAG AA 4.5:1 on every light background it sits on', () => {
+  const css = read('style.css');
+  const lum = hex => {
+    const c = hex.match(/\w\w/g).map(x => parseInt(x, 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  assert.doesNotMatch(css, /[^-]color: #008ae6/i, 'bright brand blue is for backgrounds/borders only');
+  const blues = new Set([...css.matchAll(/[^-]color: (#0066aa)/gi)].map(m => m[1]));
+  assert.ok(blues.size === 1);
+  for (const bg of ['ffffff', 'd9eefc', 'f4f4f4', 'eeeeee', 'f2f8fd'])
+    assert.ok(ratio('0066aa', bg) >= 4.5, `#0066aa on #${bg}: ${ratio('0066aa', bg).toFixed(2)}`);
+});
+
 test('app.js never inserts HTML and only fetches relative data paths', () => {
   const js = read('app.js');
   assert.doesNotMatch(js, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/);

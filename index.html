@@ -12,19 +12,17 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  <div class="wrap bar">
-    <a class="brand" href="#/">Verse Study</a>
-    <form id="go" role="search" novalidate>
-      <label for="q">Reference</label>
-      <input id="q" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="John 16:13" aria-describedby="qerr">
-      <button type="submit">Go</button>
-    </form>
-    <div class="pick" role="group" aria-label="Choose passage">
-      <label>Book <select id="book"></select></label>
-      <label>Chapter <select id="chap"></select></label>
-      <label>Verse <select id="verse"></select></label>
-    </div>
+  <div class="pick" role="group" aria-label="Choose passage">
+    <label>Book <select id="book"></select></label>
+    <label>Chapter <select id="chap"></select></label>
+    <label>Verse <select id="verse"></select></label>
   </div>
+  <form id="go" role="search" novalidate>
+    <label for="q">Reference</label>
+    <input id="q" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="John 16:13" aria-describedby="qerr">
+    <button type="submit">Go</button>
+  </form>
+  <div class="band"><a class="brand" href="#/">Verse Study</a></div>
 </header>
 <p id="qerr" class="err wrap" role="alert" hidden></p>
 <main id="main" class="wrap" tabindex="-1"><p>Loading…</p></main>
