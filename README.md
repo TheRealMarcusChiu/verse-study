@@ -40,6 +40,20 @@ same original word in the same verse (if STEP is not unambiguous, all entries ar
 words are listed per verse. Words the translators supplied, and English the publisher left unaligned, say so
 instead of guessing.
 
+### More parallel translations
+
+```
+python3 scripts/import_parallel.py                 # downloads into .cache/parallel/ if needed
+python3 scripts/import_parallel.py --cache-dir DIR  # or reads pre-downloaded <CODE>.json / <CODE>-README.md from DIR
+```
+
+Parallel Verses shows KJV and ASV, then the Berean Standard Bible (from the Context data, no extra copy), the New
+Heart English Bible, Webster's Bible Translation, Young's Literal Translation and Rotherham's Emphasised Bible
+(public-domain JSON from scrollmapper/bible_databases). Every file is pinned by URL and SHA-256 in
+`scripts/parallel.sources.json` and refused if it differs. Books are matched by name, not position; verses are
+placed at the site's KJV numbering, and verses an edition lacks are shown as absent, never filled in.
+Coverage per edition is in `data/parallel/index.json` and on the About page.
+
 ## Tests
 
 ```

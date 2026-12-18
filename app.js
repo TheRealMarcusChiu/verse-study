@@ -3,6 +3,9 @@
 
 const DEFAULT = 'John.16.13';
 const ALIASES = { jn: 'John', jhn: 'John', mk: 'Mark', mrk: 'Mark', lk: 'Luke', mt: 'Matt' };
+// parallel rows after KJV/ASV: BSB comes from the Context data, the others from data/parallel/<book>.json
+const VERSIONS = [['BSB', 'Berean Standard Bible'], ['NHEB', 'New Heart English Bible'], ['Webster', 'Webster’s Bible Translation'],
+  ['YLT', 'Young’s Literal Translation'], ['Rotherham', 'Rotherham’s Emphasised Bible']];
 const EDITIONS = 'TAGNT edition marks: N = Greek in Nestlé-Aland editions (most modern translations); K = Greek used by the KJV translators (Scrivener 1894 Textus Receptus); O = other editions. Brackets mark a variant; lower case marks a difference too minor to necessarily change the translation. Unmarked words are NKO (all editions).';
 
 function findBook(name, books) {
@@ -50,7 +53,7 @@ function xrefLabel(s, books) {
   return { a, z, text };
 }
 
-if (typeof module !== 'undefined') module.exports = { parseRef, findBook, neighbor, xrefLabel };
+if (typeof module !== 'undefined') module.exports = { parseRef, findBook, neighbor, xrefLabel, VERSIONS };
 
 if (typeof document !== 'undefined') {
   const $ = id => document.getElementById(id);
@@ -125,7 +128,8 @@ if (typeof document !== 'undefined') {
 
     const parallel = sec('parallel', 'Parallel Verses',
       ...[['KJV', 'King James Version'], ['ASV', 'American Standard Version']].map(([tr, name]) =>
-        el('div', { class: 'tr', id: tr.toLowerCase(), tabindex: '-1' }, el('h3', null, name), el('p', null, verse(tr, r.c, r.v) || '—'))));
+        el('div', { class: 'tr', id: tr.toLowerCase(), tabindex: '-1' }, el('h3', null, name), verse(tr, r.c, r.v) ? el('p', null, verse(tr, r.c, r.v)) : el('p', { class: 'note' }, `This verse is not in the ${name} source text.`))),
+      ...VERSIONS.map(([tr, name]) => el('div', { class: 'tr', id: tr.toLowerCase(), tabindex: '-1' }, el('h3', null, name), el('p', { class: 'note' }, 'Loading…'))));
 
     const context = sec('context', 'Context', el('p', { class: 'note' }, 'Loading the Berean Standard Bible passage…'));
 
@@ -165,6 +169,26 @@ if (typeof document !== 'undefined') {
 
     show([jump, head, el('div', { class: 'cols' }, el('div', null, parallel), el('aside', null, context, cross)), original, cov], label(r.b, r.c, r.v));
     contextPassage(r, my, context);
+    parallelRows(r, my, VERSIONS.map(([tr]) => parallel.querySelector(`#${tr.toLowerCase()} p`)));
+  }
+
+  // fills each added translation row; a failed or stale load only touches its own rows of the current page
+  function parallelRows(r, my, rows) {
+    const put = (i, text, cls) => { if (my === seq) rows[i].replaceWith(el('p', cls ? { class: cls } : null, text)); };
+    const absent = i => put(i, `This verse is not in the ${VERSIONS[i][1]} source text.`, 'note');
+    const failed = (from, to) => e => { for (let i = from; i < to; i++) put(i, `This translation could not be loaded (${e.message}). Reload to try again.`, 'pending'); };
+    getJSON(`data/context/${r.b.id}/${r.c}.json`).then(ch => {
+      const text = segs => segs.map(s => typeof s === 'string' ? s : s.e).join('');
+      if (!ch[r.v]) return absent(0);
+      put(0, (r.v === 1 && ch['0'] ? text(ch['0'].s) + ' ' : '') + text(ch[r.v].s));
+    }).catch(failed(0, 1));
+    getJSON(`data/parallel/${r.b.id}.json`).then(d => VERSIONS.forEach(([tr], i) => {
+      if (!i) return;
+      const e = d[tr], t = e?.v[r.c - 1]?.[r.v - 1];
+      if (!e) return put(i, 'This translation is missing from the local data.', 'pending');
+      if (!t) return absent(i);
+      put(i, (r.v === 1 && e.t?.[r.c] ? e.t[r.c] + ' ' : '') + t);
+    })).catch(failed(1, VERSIONS.length));
   }
 
   // previous/current/next verse as flowing BSB prose; each English span previews its aligned Hebrew/Greek word
@@ -259,6 +283,13 @@ if (typeof document !== 'undefined') {
       bsb.textContent = `Context passage (Berean Standard Bible): ${x.books} books, ${x.chapters} chapters, ${x.verses} verses — complete. ${x.aligned} English words/phrases are aligned to a Hebrew or Greek word by the publisher (${x.supplied} more are marked as supplied by the translators); ${x.strong} carry a Strong’s number and ${x.lex} link to a local definition. ${x.unpaired.length + x.partial.length} verses have spans without a Strong’s number because the publisher’s two files differ there. Source: ${x.source}, ${x.license}. `;
       bsb.append(el('a', { href: x.repo }, x.repo));
     }).catch(e => { bsb.textContent = `Context passage coverage could not be loaded (${e.message}).`; });
+    const par = el('li', null, 'Parallel translations: loading…');
+    getJSON('data/parallel/index.json').then(x => {
+      par.replaceChildren('Parallel translations: the Berean Standard Bible row uses the Context passage data above; the others are shown at the KJV verse numbering this site uses:',
+        el('ul', null, x.editions.map(e => el('li', null,
+          el('strong', null, `${e.name} (${e.code})`), ` — ${e.verses} verses. ${e.missing.length} KJV-numbered verses are not in this edition’s source text and say so; ${e.outside.length} source verses numbered outside the KJV grid are not shown${e.titles ? `; ${e.titles} chapter titles (verse 0) are shown before verse 1` : ''}. License: ${e.license}, per the edition’s `,
+          el('a', { href: e.readme }, 'README'), ` (scrollmapper/bible_databases revision ${x.rev.slice(0, 10)}, MIT-licensed packaging).`))));
+    }).catch(e => { par.textContent = `Parallel translation coverage could not be loaded (${e.message}).`; });
     show([
       el('h1', { tabindex: '-1' }, 'Sources, licenses & coverage'),
       section('Coverage',
@@ -266,7 +297,7 @@ if (typeof document !== 'undefined') {
           el('li', null, `Base text (KJV, ASV): ${progress.base.books} books, ${progress.base.chapters} chapters, ${progress.base.verses} verses — complete.`),
           el('li', null, `Cross references: ${progress.xref.kept} links (${progress.xref.nonpositive} with non-positive votes and ${progress.xref.invalid} unresolvable omitted).`),
           el('li', null, `Original-language words: ${Object.keys(t.chapters).length} of ${t.queue_total} chapters imported${t.complete ? ' — complete' : '; more are added by a scheduled daily batch'}.`),
-          el('li', null, `Lexicon: ${progress.lexicon.greek} Greek and ${progress.lexicon.hebrew} Hebrew entries.`), bsb)),
+          el('li', null, `Lexicon: ${progress.lexicon.greek} Greek and ${progress.lexicon.hebrew} Hebrew entries.`), bsb, par)),
       section('Sources', el('ul', { class: 'src' }, progress.sources.map(s => el('li', null,
         el('strong', null, s.name), ` — ${s.use}. ${s.license}. `,
         el('a', { href: s.repo }, s.repo), ` (revision ${s.rev.slice(0, 10)})`)))),

@@ -55,5 +55,23 @@ Exact download URLs and SHA-256 hashes are recorded in `scripts/sources.lock.jso
   of the same-verse STEP TAGNT/TAHOT word with the identical original-language form and Strong's base (only when all
   such STEP words agree on one entry).
 
+## Additional parallel translations — NHEB, YLT, Webster, Rotherham
+- Source: scrollmapper/bible_databases at revision `59b18c5af5845728c275d5b7178ad0d024172b1f`,
+  `sources/en/<EDITION>/<EDITION>.json`; each edition's own `sources/en/<EDITION>/README.md` states Public Domain.
+  The repository packaging is MIT-licensed; that license does not replace the edition rights.
+  - NHEB: New Heart English Bible — README: "License: Public Domain"
+  - Webster: Webster Bible (Webster's Bible Translation, 1833) — README: "License: Public Domain"
+  - YLT: Young's Literal Translation (1898) — README: "License: Public Domain"
+  - Rotherham: The Emphasised Bible by J. B. Rotherham — README: "License: Public Domain"
+- Exact URLs and SHA-256 hashes of each JSON file and README are pinned in `scripts/parallel.sources.json`.
+- Changes: built by `scripts/import_parallel.py` into `data/parallel/` (one file per book, coverage in
+  `data/parallel/index.json`). Books are matched by name; verse text is kept as given except for trimming
+  surrounding whitespace. Verses are placed at the KJV chapter/verse numbering the site uses; source verses
+  numbered outside it are not shown and are listed in `index.json`, as are KJV-numbered verses an edition lacks
+  (the site says the verse is not in that edition's source). A verse 0 (chapter title) is shown before verse 1.
+- The Berean Standard Bible parallel row reuses the Context passage data below; no further BSB data is added.
+- Not included: Darby and Douay-Rheims (Challoner) from the same repository — the Darby JSON has words run
+  together (e.g. "In the beginningGod") and the Douay-Rheims follows different Psalm numbering.
+
 ## Site code
 MIT License — see `LICENSE`.
