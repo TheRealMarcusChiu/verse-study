@@ -23,6 +23,23 @@ deploys, and stops on its own once all 1189 chapters are imported.
 
 Sources and licenses: [NOTICES.md](NOTICES.md).
 
+### Context passage (Berean Standard Bible)
+
+```
+python3 scripts/import_context.py         # all 66 books into data/context/
+```
+
+The Context panel shows the previous, current and next verse as flowing Berean Standard Bible prose with
+section headings. Each English word or phrase previews the Hebrew/Greek word the BSB publisher aligned it to.
+The data comes from the BSB-publishing/bsb2usfm v5.24 release (`BSB_int_usj.zip` for the English-to-original
+alignment, `BSB_full_strongs_usj.zip` for Strong's numbers), pinned by URL and SHA-256 in
+`scripts/import_context.py`. It is separate from `sources.lock.json` and the daily STEP queue.
+Strong's numbers are paired by position only where both files give the same English spans and verse text.
+They then link to the local STEP lexicon entry: the only one for that number, or else the one STEP tags for the
+same original word in the same verse (if STEP is not unambiguous, all entries are listed). Untranslated original
+words are listed per verse. Words the translators supplied, and English the publisher left unaligned, say so
+instead of guessing.
+
 ## Tests
 
 ```

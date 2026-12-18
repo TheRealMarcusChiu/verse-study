@@ -127,12 +127,7 @@ if (typeof document !== 'undefined') {
       ...[['KJV', 'King James Version'], ['ASV', 'American Standard Version']].map(([tr, name]) =>
         el('div', { class: 'tr', id: tr.toLowerCase(), tabindex: '-1' }, el('h3', null, name), el('p', null, verse(tr, r.c, r.v) || '—'))));
 
-    const ctx = [];
-    for (let v = Math.max(1, r.v - 4); v <= Math.min(r.b.v[r.c - 1], r.v + 4); v++) {
-      ctx.push(el('li', v === r.v ? { class: 'cur', 'aria-current': 'true' } : null,
-        el('a', { href: `#/${refId(r.b, r.c, v)}` }, `${r.c}:${v}`), ' ', verse('KJV', r.c, v)));
-    }
-    const context = sec('context', 'Context', el('ol', { class: 'ctx' }, ctx));
+    const context = sec('context', 'Context', el('p', { class: 'note' }, 'Loading the Berean Standard Bible passage…'));
 
     const refs = (xref[`${r.c}:${r.v}`] || []).map(([s]) => xrefLabel(s, books)).filter(Boolean);
     const xItem = x => el('li', null, el('a', { href: `#/${refId(x.a.b, x.a.c, x.a.v)}` }, x.text));
@@ -169,6 +164,46 @@ if (typeof document !== 'undefined') {
     const cov = el('p', { class: 'cov' }, `Coverage — base text: KJV + ASV (all ${progress.base.chapters} chapters) · cross references: ${refs.length} for this verse · original words: ${toks ? 'imported' : 'pending'} for this chapter · lexicon: ${progress.lexicon.greek} Greek / ${progress.lexicon.hebrew} Hebrew entries. `, el('a', { href: '#/about' }, 'Details'));
 
     show([jump, head, el('div', { class: 'cols' }, el('div', null, parallel), el('aside', null, context, cross)), original, cov], label(r.b, r.c, r.v));
+    contextPassage(r, my, context);
+  }
+
+  // previous/current/next verse as flowing BSB prose; each English span previews its aligned Hebrew/Greek word
+  async function contextPassage(r, my, box) {
+    const refs = [neighbor(books, r, -1), r, neighbor(books, r, 1)].filter(Boolean);
+    const key = x => `${x.b.id}/${x.c}`;
+    const keys = [...new Set(refs.map(key))];
+    let chaps;
+    try {
+      const data = await Promise.all(keys.map(k => getJSON(`data/context/${k}.json`)));
+      chaps = Object.fromEntries(keys.map((k, i) => [k, data[i]]));
+    } catch (e) {
+      if (my === seq) box.replaceChildren(box.firstChild, el('p', { class: 'pending' }, `The Berean Standard Bible passage could not be loaded (${e.message}). Reload to try again.`));
+      return;
+    }
+    if (my !== seq) return;
+    const items = [];
+    refs.forEach((x, i) => {
+      const ch = chaps[key(x)], verse = ch[x.v];
+      let heads = verse?.h;
+      for (let v = x.v - 1; i === 0 && !heads && v > 0; v--) heads = ch[v]?.h?.slice(-1);  // the section the passage starts in
+      for (const h of heads || []) items.push(el('li', { class: 'sh' }, el('h3', null, h)));
+      const num = x.b !== r.b ? label(x.b, x.c, x.v) : x.c !== r.c ? `${x.c}:${x.v}` : x.v;
+      const segs = [...(x.v === 1 && ch['0'] ? [...ch['0'].s, ' '] : []), ...(verse?.s || [])];
+      items.push(el('li', x === r ? { class: 'cur', 'aria-current': 'true' } : null,
+        el('a', { class: 'vn', href: `#/${refId(x.b, x.c, x.v)}`, 'aria-label': label(x.b, x.c, x.v) }, el('sup', null, num)), ' ',
+        verse ? segs.map(s => typeof s === 'string' ? s : word(s, x.b.nt, verse.x)) : el('span', { class: 'note' }, '(not in the Berean Standard Bible text)'), ' '));
+    });
+    box.replaceChildren(box.firstChild, el('ol', { class: 'ctx', lang: 'en' }, items),
+      el('p', { class: 'note' }, 'Hover, focus or tap a word to see the Hebrew or Greek behind it.'),
+      el('p', { class: 'credit' }, el('a', { href: 'https://bereanbible.com' }, 'Berean Standard Bible')));
+  }
+
+  function word(s, nt, x) {
+    const w = el('span', { class: s.a ? 'cw add' : s.o ? 'cw' : 'cw un', tabindex: '0', role: 'button' }, s.e);
+    w._seg = s;
+    w._nt = nt;
+    w._x = x;
+    return w;
   }
 
   function tokList(words, nt, caption) {
@@ -219,6 +254,11 @@ if (typeof document !== 'undefined') {
   function aboutView() {
     ++seq;
     const t = progress.tokens;
+    const bsb = el('li', null, 'Context passage (Berean Standard Bible): loading…');
+    getJSON('data/context/index.json').then(x => {
+      bsb.textContent = `Context passage (Berean Standard Bible): ${x.books} books, ${x.chapters} chapters, ${x.verses} verses — complete. ${x.aligned} English words/phrases are aligned to a Hebrew or Greek word by the publisher (${x.supplied} more are marked as supplied by the translators); ${x.strong} carry a Strong’s number and ${x.lex} link to a local definition. ${x.unpaired.length + x.partial.length} verses have spans without a Strong’s number because the publisher’s two files differ there. Source: ${x.source}, ${x.license}. `;
+      bsb.append(el('a', { href: x.repo }, x.repo));
+    }).catch(e => { bsb.textContent = `Context passage coverage could not be loaded (${e.message}).`; });
     show([
       el('h1', { tabindex: '-1' }, 'Sources, licenses & coverage'),
       section('Coverage',
@@ -226,7 +266,7 @@ if (typeof document !== 'undefined') {
           el('li', null, `Base text (KJV, ASV): ${progress.base.books} books, ${progress.base.chapters} chapters, ${progress.base.verses} verses — complete.`),
           el('li', null, `Cross references: ${progress.xref.kept} links (${progress.xref.nonpositive} with non-positive votes and ${progress.xref.invalid} unresolvable omitted).`),
           el('li', null, `Original-language words: ${Object.keys(t.chapters).length} of ${t.queue_total} chapters imported${t.complete ? ' — complete' : '; more are added by a scheduled daily batch'}.`),
-          el('li', null, `Lexicon: ${progress.lexicon.greek} Greek and ${progress.lexicon.hebrew} Hebrew entries.`))),
+          el('li', null, `Lexicon: ${progress.lexicon.greek} Greek and ${progress.lexicon.hebrew} Hebrew entries.`), bsb)),
       section('Sources', el('ul', { class: 'src' }, progress.sources.map(s => el('li', null,
         el('strong', null, s.name), ` — ${s.use}. ${s.license}. `,
         el('a', { href: s.repo }, s.repo), ` (revision ${s.rev.slice(0, 10)})`)))),
@@ -300,6 +340,47 @@ if (typeof document !== 'undefined') {
   pop.addEventListener('mouseover', () => clearTimeout(hideTimer));
   pop.addEventListener('mouseout', e => { if (!e.relatedTarget?.closest?.('#pop, .tok')) hideSoon(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { const a = popFor; a?.focus(); hidePop(); } });  // focus first: focusin's showPop(a) is then a no-op, so the popover can't reopen
+
+  // ---- context word preview (.cw): hover, focus or tap shows it; Enter/Space moves into its definition link ----
+  function showWord(a) {
+    clearTimeout(hideTimer);
+    if (popFor === a) return;
+    hidePop();
+    const s = a._seg, he = !a._nt;
+    popFor = a;
+    a.setAttribute('aria-describedby', 'pop');
+    const lexLine = el('div', { class: 'pd' });
+    const kids = [el('p', { class: 'pe' }, `“${s.e.trim()}” (BSB)`)];
+    if (s.a) kids.push(el('p', null, 'Supplied by the translators for English sense; no Hebrew or Greek word stands behind it.'));
+    else if (!s.o) kids.push(el('p', null, 'The source gives no Hebrew or Greek alignment for this English text.'));
+    else kids.push(el('p', { class: 'pw', lang: he ? 'he' : 'grc', dir: he ? 'rtl' : 'ltr' }, s.o),
+      el('p', { class: 'pm' }, s.s ? `Strong’s ${s.s}` : 'No Strong’s number: the publisher’s Strong’s file differs from its alignment here, so none is guessed.'),
+      lexLine, s.k ? el('a', { href: `#/lex/${s.k}` }, 'Open full definition →') : null);
+    if (a._x) kids.push(el('p', { class: 'pm' }, `Also in this verse, ${he ? 'Hebrew' : 'Greek'} words the BSB gives no English of their own (the source does not say which phrase carries them): ${a._x.join(', ')}.`));
+    pop.replaceChildren(...kids.filter(Boolean));
+    pop.hidden = false;
+    place(a);
+    if (!s.o || !s.s) return;
+    lexLine.textContent = 'Loading definition…';
+    lexChunk(s.s).then(c => {
+      if (popFor !== a) return;
+      const e = c[s.k], alts = s.k ? [] : Object.keys(c).filter(k => k.slice(0, 5) === s.s);
+      if (e) lexLine.textContent = `${e.l || s.k} (${e.t}): ${e.g}. ${e.d.length > 220 ? e.d.slice(0, 220) + '…' : e.d}`;
+      else if (alts.length) lexLine.replaceChildren(`${s.s} has ${alts.length} local entries:`,
+        ...alts.map(k => el('a', { href: `#/lex/${k}` }, `${k} ${c[k].l} — ${c[k].g}`)));
+      else lexLine.textContent = `No local definition for ${s.s} yet.`;
+      place(a);
+    }).catch(() => { if (popFor === a) lexLine.textContent = 'Definition could not be loaded.'; });
+  }
+  main.addEventListener('mouseover', e => { const a = e.target.closest('.cw'); if (a) showWord(a); });
+  main.addEventListener('mouseout', e => { if (e.target.closest('.cw') && !e.relatedTarget?.closest?.('.cw, #pop')) hideSoon(); });
+  main.addEventListener('focusin', e => { const a = e.target.closest('.cw'); if (a) showWord(a); });
+  main.addEventListener('click', e => { const a = e.target.closest('.cw'); if (a) showWord(a); });
+  main.addEventListener('keydown', e => {
+    const a = e.target.closest?.('.cw');
+    if (a && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showWord(a); pop.querySelector('a')?.focus(); }
+  });
+  pop.addEventListener('focusout', e => { if (popFor?.matches('.cw') && !e.relatedTarget?.closest?.('#pop')) hideSoon(); });
 
   // in-page section jumps scroll without touching the hash, so the #/ref deep link and history stay put
   main.addEventListener('click', e => {

@@ -35,5 +35,25 @@ Exact download URLs and SHA-256 hashes are recorded in `scripts/sources.lock.jso
   KJV verse number where TAGNT records a KJV versification difference. Tags without a matching lexicon
   entry are kept and flagged, never guessed.
 
+## Berean Standard Bible — Context passage
+- Source: BSB-publishing/bsb2usfm release v5.24 — https://github.com/BSB-publishing/bsb2usfm/releases/tag/v5.24
+  - `BSB_int_usj.zip` (sha256 `e3e7874eb831fec5fd088937381d6f841e43f03a390eef6fe379f279c7a36592`): BSB English with
+    each word/phrase aligned to the Hebrew/Greek word it translates
+  - `BSB_full_strongs_usj.zip` (sha256 `864cdd9c9fed91162d411790197ad705bf0918f304e0ae72680acfda84a62094`): the same
+    English with Strong's numbers
+- License: the release's UNLICENSE dedicates the BSB text to the public domain. The bsb2usfm conversion software
+  is MIT-licensed; none of it is used or copied here. Credit: Berean Standard Bible, https://bereanbible.com
+- Changes: built by `scripts/import_context.py` into `data/context/` (provenance and coverage in
+  `data/context/index.json`). Footnotes and parallel-passage references are dropped; section headings are kept.
+  Strong's numbers are attached only where the two files give the same English span sequence and verse text
+  (after removing the Strong's file's untranslated-word placeholders `-`/`vvv`, `[ ]` supplied-word brackets and
+  `. . .` reorder marks); where they differ, only the matching leading and trailing spans are paired and the rest
+  carry no number. Each verse with spans left without a number is listed in `index.json`.
+  Strong's numbers of the placeholder words (original words the BSB gives no English of their own) are kept per
+  verse and shown as such; the source does not say which English phrase carries them, so none is attached to a phrase.
+  Local definition links: the single local STEP lexicon entry for the number, or, where there are several, the entry
+  of the same-verse STEP TAGNT/TAHOT word with the identical original-language form and Strong's base (only when all
+  such STEP words agree on one entry).
+
 ## Site code
 MIT License — see `LICENSE`.

@@ -46,9 +46,17 @@ h3 { font-size: 1rem; margin: 10px 0 2px; }
 .cov { border-top: 1px solid #ddd; margin-top: 24px; padding-top: 8px; color: #444; font-size: .85rem; }
 
 .ctx, .xr { list-style: none; padding: 0; margin: 0; }
-.ctx li { padding: 2px 0; }
-.ctx li.cur { background: #f4f4f4; }
-.ctx a { font-weight: bold; display: inline-block; min-width: 3.2em; padding: 4px 0; }
+/* context: flowing BSB prose; verse numbers navigate, words preview their Hebrew/Greek */
+.ctx { line-height: 1.6; }
+.ctx li { display: inline; }
+.ctx li.sh { display: block; }
+.ctx .sh h3 { font-style: italic; font-weight: normal; color: #0066aa; margin: 4px 0 2px; }
+.ctx li.cur { background: #eeeeee; color: #0066aa; -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 2px 0; }
+.ctx .vn, .ctx .vn:visited { color: #a0522d; font-weight: bold; padding: 4px 2px; }
+.ctx .vn sup { font-size: .72em; }
+.cw { cursor: pointer; border-radius: 2px; }
+.cw:hover, .cw[aria-describedby] { background: #d9eefc; }
+.credit { text-align: right; font-style: italic; font-size: .85rem; margin: 4px 0 0; }
 .xr li { margin-bottom: 6px; }
 .xr a { display: inline-block; padding: 2px 0; font-weight: bold; }
 .xr .prev { margin: 0; }
@@ -73,6 +81,8 @@ a.tok:hover, .tok:focus-visible { background: #f2f8fd; text-decoration: none; }
 #pop .pw { font-size: 1.3rem; }
 #pop .pm, #pop .pd { color: #444; }
 #pop a { display: inline-block; padding: 6px 0; }
+#pop .pe { font-weight: bold; }
+#pop .pd a { display: block; }
 
 .lexhead { font-size: 1.1rem; }
 .def { white-space: pre-line; }
@@ -82,8 +92,8 @@ a.tok:hover, .tok:focus-visible { background: #f2f8fd; text-decoration: none; }
 @media (max-width: 760px) {
   .cols { grid-template-columns: 1fr; gap: 0; }
   .pick select, #q, #go button { min-height: 44px; }
-  .jump a, .ctx a { padding: 11px 8px; }
-  .ctx a { padding-left: 0; }
+  .jump a { padding: 11px 8px; }
+  .ctx .vn { padding: 10px 4px; }
   .tok { min-height: 44px; }
   .pn { grid-template-columns: 1fr 1fr; }
   .pn h1 { grid-column: 1 / -1; grid-row: 1; font-size: 1.4rem; }
