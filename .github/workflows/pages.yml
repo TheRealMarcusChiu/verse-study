@@ -33,6 +33,7 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html style.css app.js .nojekyll data NOTICES.md LICENSE _site/
+          cp favicon.svg _site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

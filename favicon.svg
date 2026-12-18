@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+<title>Verse Study</title>
+<rect width="16" height="16" rx="3" fill="#008ae6"/>
+<path d="M8 4.5C6.3 3.3 4.2 3 2 3.3v9c2.2-.3 4.3 0 6 1.2z" fill="#fff"/>
+<path d="M8 4.5c1.7-1.2 3.8-1.5 6-1.2v9c-2.2-.3-4.3 0-6 1.2z" fill="#fff"/>
+<path d="M8 4.5v9" stroke="#00609f" stroke-width="1"/>
+</svg>
