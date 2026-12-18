@@ -1,0 +1,51 @@
+name: Deploy Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # Called by enrich.yml after it pushes a data checkpoint: pushes made with GITHUB_TOKEN
+  # do not trigger push workflows, so the deploy has to be chained explicitly.
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to deploy
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: Test
+        run: |
+          python3 -m unittest discover -s tests -v
+          node --test
+      - name: Assemble static site (app, data and notices only)
+        run: |
+          mkdir _site
+          cp -r index.html style.css app.js .nojekyll data NOTICES.md LICENSE _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

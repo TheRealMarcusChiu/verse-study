@@ -1,0 +1,63 @@
+name: Enrich (daily original-language batch)
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: Chapters to add
+        default: '25'
+        required: false
+
+concurrency:
+  group: enrich
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  batch:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      # Pinned downloads, verified against scripts/sources.lock.json by the importer.
+      - uses: actions/cache@v4
+        with:
+          path: .cache
+          key: sources-${{ hashFiles('scripts/sources.lock.json') }}
+          restore-keys: sources-
+      - name: Import next chapters (stops by itself when the corpus is complete)
+        run: python3 scripts/import_data.py --batch "$BATCH"
+        env:
+          BATCH: ${{ inputs.batch || '25' }}
+      - name: Test before checkpoint
+        run: |
+          python3 -m unittest discover -s tests -v
+          node --test
+      - name: Commit checkpoint (skipped when nothing changed)
+        id: commit
+        run: |
+          git add data scripts/sources.lock.json
+          if git diff --cached --quiet; then echo "No new data"; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'data: add scheduled original-language batch'
+          git push origin HEAD:main
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: batch
+    if: needs.batch.outputs.sha != ''
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+    with:
+      ref: ${{ needs.batch.outputs.sha }}

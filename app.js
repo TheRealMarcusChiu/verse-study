@@ -1,0 +1,317 @@
+'use strict';
+// Verse Study: static client. All data comes from local data/*.json and is inserted as text nodes only.
+
+const DEFAULT = 'John.16.13';
+const ALIASES = { jn: 'John', jhn: 'John', mk: 'Mark', mrk: 'Mark', lk: 'Luke', mt: 'Matt' };
+const EDITIONS = 'TAGNT edition marks: N = Greek in Nestlé-Aland editions (most modern translations); K = Greek used by the KJV translators (Scrivener 1894 Textus Receptus); O = other editions. Brackets mark a variant; lower case marks a difference too minor to necessarily change the translation. Unmarked words are NKO (all editions).';
+
+function findBook(name, books) {
+  const k = name.toLowerCase().replace(/[\s.]/g, '');
+  const keys = b => [b.id.toLowerCase(), b.name.toLowerCase().replace(/\s/g, '')];
+  const exact = books.find(b => keys(b).includes(k) || ALIASES[k] === b.id);
+  if (exact) return exact;
+  const pre = books.filter(b => keys(b).some(x => x.startsWith(k)));
+  return pre.length === 1 ? pre[0] : null;
+}
+
+// "John 16:13", "jn 16 13", "1 Cor 13", "John.16.13" -> {b, c, v} or {error}
+function parseRef(input, books) {
+  const m = /^\s*([1-3]?\s*[a-z][a-z .]*?)\.?\s*(\d+)(?:\s*[:.\s]\s*(\d+))?\s*$/i.exec(input || '');
+  if (!m) return { error: 'Enter a reference like “John 16:13”.' };
+  const b = findBook(m[1], books);
+  if (!b) return { error: `Unknown or ambiguous book “${m[1].trim()}”.` };
+  const c = +m[2], v = m[3] ? +m[3] : 1;
+  if (c < 1 || c > b.v.length) return { error: `${b.name} has ${b.v.length} chapters.` };
+  if (v < 1 || v > b.v[c - 1]) return { error: `${b.name} ${c} has ${b.v[c - 1]} verses.` };
+  return { b, c, v };
+}
+
+const refId = (b, c, v) => `${b.id}.${c}.${v}`;
+const label = (b, c, v) => `${b.name} ${c}:${v}`;
+
+function neighbor(books, r, step) {
+  let i = books.indexOf(r.b), c = r.c, v = r.v + step;
+  if (v < 1) {
+    if (--c < 1) { if (--i < 0) return null; c = books[i].v.length; }
+    v = books[i].v[c - 1];
+  } else if (v > books[i].v[c - 1]) {
+    v = 1;
+    if (++c > books[i].v.length) { if (++i >= books.length) return null; c = 1; }
+  }
+  return { b: books[i], c, v };
+}
+
+// "John.1.1-John.1.3" -> link label "John 1:1–3" plus start/end refs
+function xrefLabel(s, books) {
+  const [a, z] = s.split('-').map(x => parseRef(x, books));
+  if (!a || a.error || (z && z.error)) return null;
+  let text = label(a.b, a.c, a.v);
+  if (z) text += '–' + (z.b !== a.b ? label(z.b, z.c, z.v) : z.c !== a.c ? `${z.c}:${z.v}` : z.v);
+  return { a, z, text };
+}
+
+if (typeof module !== 'undefined') module.exports = { parseRef, findBook, neighbor, xrefLabel };
+
+if (typeof document !== 'undefined') {
+  const $ = id => document.getElementById(id);
+  const main = $('main'), pop = $('pop');
+  const cache = new Map();
+  let books, progress, seq = 0;
+
+  const getJSON = path => {
+    if (!cache.has(path)) {
+      cache.set(path, fetch(path).then(r => {
+        if (!r.ok) throw new Error(`${r.status} ${path}`);
+        return r.json();
+      }).catch(e => { cache.delete(path); throw e; }));
+    }
+    return cache.get(path);
+  };
+
+  function el(tag, attrs, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) if (v != null && v !== false) n.setAttribute(k, v);
+    for (const k of kids.flat()) if (k != null && k !== false) n.append(k.nodeType ? k : document.createTextNode(String(k)));
+    return n;
+  }
+  const section = (title, ...kids) => el('section', null, el('h2', null, title), ...kids);
+  const lexChunk = key => /^[GH]\d{4}[A-Za-z]?$/.test(key) && progress.lexicon.chunks.includes(key.slice(0, 3))
+    ? getJSON(`data/lex/${key.slice(0, 3)}.json`) : Promise.resolve({});
+  const tokensReady = (b, c) => Object.hasOwn(progress.tokens.chapters, `${b.id}.${c}`);
+
+  function show(nodes, title) {
+    main.replaceChildren(...nodes);
+    document.title = `${title} — Verse Study`;
+    hidePop();
+    window.scrollTo(0, 0);
+    if (document.activeElement === document.body || !document.activeElement) main.querySelector('h1')?.focus();
+  }
+
+  function syncPicker(r) {
+    const fill = (sel, items, cur) => {
+      sel.replaceChildren(...items.map(([val, txt]) => el('option', { value: val }, txt)));
+      sel.value = cur;
+    };
+    fill($('book'), books.map(b => [b.id, b.name]), r.b.id);
+    fill($('chap'), r.b.v.map((_, i) => [i + 1, i + 1]), r.c);
+    fill($('verse'), Array.from({ length: r.b.v[r.c - 1] }, (_, i) => [i + 1, i + 1]), r.v);
+  }
+
+  async function verseView(r) {
+    const my = ++seq;
+    const [text, xref, toks] = await Promise.all([
+      getJSON(`data/text/${r.b.id}.json`), getJSON(`data/xref/${r.b.id}.json`),
+      tokensReady(r.b, r.c) ? getJSON(`data/tokens/${r.b.id}/${r.c}.json`) : null,
+    ]);
+    if (my !== seq) return;
+    sessionStorage.setItem('lastVerse', refId(r.b, r.c, r.v));
+    syncPicker(r);
+    const verse = (tr, c, v) => (text[tr][c - 1] || [])[v - 1] || '';
+    const prev = neighbor(books, r, -1), next = neighbor(books, r, 1);
+    const navLink = (n, rel, txt) => n ? el('a', { href: `#/${refId(n.b, n.c, n.v)}`, rel }, txt) : el('span');
+
+    const head = el('nav', { class: 'pn', 'aria-label': 'Previous and next verse' },
+      navLink(prev, 'prev', prev && `◄ ${label(prev.b, prev.c, prev.v)}`),
+      el('h1', { tabindex: '-1' }, label(r.b, r.c, r.v)),
+      navLink(next, 'next', next && `${label(next.b, next.c, next.v)} ►`));
+
+    const parallel = section('Parallel Verses',
+      ...[['KJV', 'King James Version'], ['ASV', 'American Standard Version']].map(([tr, name]) =>
+        el('div', { class: 'tr' }, el('h3', null, name), el('p', null, verse(tr, r.c, r.v) || '—'))));
+
+    const ctx = [];
+    for (let v = Math.max(1, r.v - 4); v <= Math.min(r.b.v[r.c - 1], r.v + 4); v++) {
+      ctx.push(el('li', v === r.v ? { class: 'cur', 'aria-current': 'true' } : null,
+        el('a', { href: `#/${refId(r.b, r.c, v)}` }, `${r.c}:${v}`), ' ', verse('KJV', r.c, v)));
+    }
+    const context = section('Context', el('ol', { class: 'ctx' }, ctx));
+
+    const refs = (xref[`${r.c}:${r.v}`] || []).map(([s]) => xrefLabel(s, books)).filter(Boolean);
+    const xItem = x => el('li', null, el('a', { href: `#/${refId(x.a.b, x.a.c, x.a.v)}` }, x.text));
+    const top = refs.slice(0, 8).map(x => {
+      const li = xItem(x), p = el('p', { class: 'prev' }, '…');
+      li.append(p);
+      getJSON(`data/text/${x.a.b.id}.json`).then(t => {
+        const end = x.z && x.z.b === x.a.b && x.z.c === x.a.c ? Math.min(x.z.v, x.a.v + 2) : x.a.v;
+        p.textContent = t.KJV[x.a.c - 1].slice(x.a.v - 1, end).join(' ') + (x.z && end < x.z.v || x.z && x.z.c !== x.a.c ? ' …' : '');
+      }).catch(() => { p.textContent = ''; });
+      return li;
+    });
+    const cross = section('Cross References',
+      refs.length ? el('ul', { class: 'xr' }, top) : el('p', { class: 'note' }, 'No cross references for this verse.'),
+      refs.length > 8 ? el('details', null, el('summary', null, `All ${refs.length} cross references`),
+        el('ul', { class: 'xr all' }, refs.slice(8).map(xItem))) : null,
+      el('p', { class: 'note' }, 'From OpenBible.info, ranked by votes.'));
+
+    const nt = r.b.nt;
+    let orig;
+    if (!toks) {
+      orig = el('p', { class: 'pending' }, `Original-language words for ${r.b.name} ${r.c} are pending: the scheduled import has covered ${Object.keys(progress.tokens.chapters).length} of ${progress.tokens.queue_total} chapters so far.`);
+    } else {
+      const words = toks[r.v] || [];
+      const title = r.v === 1 && toks['0'] ? tokList(toks['0'], nt, 'Psalm title') : null;
+      orig = el('div', null, title,
+        words.length ? tokList(words, nt, null) : el('p', { class: 'pending' }, 'No source words are recorded at this verse number (the source uses NRSV versification, which can differ from the KJV).'),
+        el('p', { class: 'note' }, nt
+          ? 'Text: STEP Bible TAGNT (Translators Amalgamated Greek NT, all words from NA27/28, TR, SBL, Byz and other editions). English word glosses are STEPBible’s per-word translations, not an alignment to the KJV or ASV wording above.'
+          : 'Text: STEP Bible TAHOT (Translators Amalgamated Hebrew OT, based on the Leningrad Codex via WLC). English word glosses are STEPBible’s per-word translations, not an alignment to the KJV or ASV wording above.'),
+        nt ? el('p', { class: 'note' }, EDITIONS) : null);
+    }
+    const original = section(nt ? 'Greek Text Analysis' : 'Hebrew Text Analysis', orig);
+
+    const cov = el('p', { class: 'cov' }, `Coverage — base text: KJV + ASV (all ${progress.base.chapters} chapters) · cross references: ${refs.length} for this verse · original words: ${toks ? 'imported' : 'pending'} for this chapter · lexicon: ${progress.lexicon.greek} Greek / ${progress.lexicon.hebrew} Hebrew entries. `, el('a', { href: '#/about' }, 'Details'));
+
+    show([head, el('div', { class: 'cols' }, el('div', null, parallel, original), el('aside', null, context, cross)), cov], label(r.b, r.c, r.v));
+  }
+
+  function tokList(words, nt, caption) {
+    const list = el('ol', { class: 'toks', lang: nt ? 'grc' : 'he', dir: nt ? 'ltr' : 'rtl', 'aria-label': caption || (nt ? 'Greek words' : 'Hebrew words') },
+      words.map((t, i) => {
+        const inner = [
+          el('span', { class: 'w' }, t.w),
+          el('span', { class: 'tl', lang: 'en', dir: 'ltr' }, t.t),
+          el('span', { class: 'gl', lang: 'en', dir: 'ltr' }, t.g),
+          el('span', { class: 'sn', lang: 'en', dir: 'ltr' }, `${t.s || '—'} · ${t.m}`),
+          t.e && t.e !== 'NKO' ? el('span', { class: 'ed', lang: 'en', dir: 'ltr', title: 'Edition mark' }, t.e) : null,
+        ];
+        const attrs = { class: 'tok', 'data-i': i };
+        const node = t.s && !t.x ? el('a', { ...attrs, href: `#/lex/${t.s}` }, inner)
+          : el('span', { ...attrs, class: 'tok nolex', tabindex: '0' }, inner);
+        node._tok = t;
+        node._nt = nt;
+        return el('li', null, node);
+      }));
+    return caption ? el('div', null, el('h3', null, caption), list) : list;
+  }
+
+  async function lexView(key) {
+    const my = ++seq;
+    const back = sessionStorage.getItem('lastVerse') || DEFAULT;
+    const backLink = el('p', null, el('a', { href: `#/${back}` }, `← Back to ${back.replace(/\.(\d+)\.(\d+)$/, ' $1:$2')}`));
+    if (!/^[GH]\d{4}[A-Za-z]?$/.test(key)) {
+      return show([el('h1', { tabindex: '-1' }, 'Unknown word ID'), el('p', null, `“${key}” is not a Strong’s-style ID (e.g. G3752 or H7225G).`), backLink], 'Unknown word');
+    }
+    const e = (await lexChunk(key))[key];
+    if (my !== seq) return;
+    if (!e) {
+      return show([el('h1', { tabindex: '-1' }, key), el('p', { class: 'pending' }, `No entry for ${key} in the local lexicon yet (pending).`), backLink], key);
+    }
+    const greek = key[0] === 'G';
+    show([
+      el('h1', { tabindex: '-1' }, `${key} · `, e.l ? el('span', { lang: greek ? 'grc' : 'he', dir: greek ? 'ltr' : 'rtl' }, e.l) : '(no lemma in source)'),
+      el('p', { class: 'lexhead' }, el('span', { class: 'tl' }, e.t), ' — ', el('strong', null, e.g), e.m ? ` (${e.m})` : ''),
+      section('Definition', el('p', { class: 'def' }, e.d || 'No definition text in the source.')),
+      el('p', { class: 'note' }, greek
+        ? 'Source: STEP Bible TBESG (Translators Brief lexicon of Extended Strongs for Greek; based on Abbott-Smith), Tyndale House / STEPBible.org, CC BY 4.0.'
+        : 'Source: STEP Bible TBESH (Translators Brief lexicon of Extended Strongs for Hebrew), Tyndale House / STEPBible.org, CC BY 4.0.'),
+      backLink,
+    ], `${key} ${e.l}`);
+  }
+
+  function aboutView() {
+    ++seq;
+    const t = progress.tokens;
+    show([
+      el('h1', { tabindex: '-1' }, 'Sources, licenses & coverage'),
+      section('Coverage',
+        el('ul', null,
+          el('li', null, `Base text (KJV, ASV): ${progress.base.books} books, ${progress.base.chapters} chapters, ${progress.base.verses} verses — complete.`),
+          el('li', null, `Cross references: ${progress.xref.kept} links (${progress.xref.nonpositive} with non-positive votes and ${progress.xref.invalid} unresolvable omitted).`),
+          el('li', null, `Original-language words: ${Object.keys(t.chapters).length} of ${t.queue_total} chapters imported${t.complete ? ' — complete' : '; more are added by a scheduled daily batch'}.`),
+          el('li', null, `Lexicon: ${progress.lexicon.greek} Greek and ${progress.lexicon.hebrew} Hebrew entries.`))),
+      section('Sources', el('ul', { class: 'src' }, progress.sources.map(s => el('li', null,
+        el('strong', null, s.name), ` — ${s.use}. ${s.license}. `,
+        el('a', { href: s.repo }, s.repo), ` (revision ${s.rev.slice(0, 10)})`)))),
+      section('Notes', el('p', null, EDITIONS),
+        el('p', null, 'Word glosses come from the original-language sources and are not aligned to the KJV/ASV wording. Where a word has no local lexicon entry it is marked rather than guessed.')),
+    ], 'Sources');
+  }
+
+  function notFound(msg) {
+    ++seq;
+    show([el('h1', { tabindex: '-1' }, 'Reference not found'), el('p', null, msg), el('p', null, el('a', { href: `#/${DEFAULT}` }, 'Go to John 16:13'))], 'Not found');
+  }
+
+  function route() {
+    const h = decodeURIComponent(location.hash.slice(1));
+    if (h && !h.startsWith('/') && seq) return; // in-page anchors such as the skip link, once a page is shown
+    const path = (h.startsWith('/') && h.slice(1)) || DEFAULT;
+    let p;
+    if (path === 'about') p = aboutView();
+    else if (path.startsWith('lex/')) p = lexView(path.slice(4));
+    else {
+      const r = parseRef(path, books);
+      p = r.error ? notFound(r.error) : verseView(r);
+    }
+    Promise.resolve(p).catch(e => {
+      show([el('h1', { tabindex: '-1' }, 'Could not load data'), el('p', null, String(e.message || e))], 'Error');
+    });
+  }
+
+  // ---- word popover: hover or keyboard focus previews; click/tap opens the definition page ----
+  let hideTimer, popFor;
+  function hidePop() {
+    clearTimeout(hideTimer);
+    pop.hidden = true;
+    popFor?.removeAttribute('aria-describedby');
+    popFor = null;
+  }
+  const hideSoon = () => { clearTimeout(hideTimer); hideTimer = setTimeout(hidePop, 250); };
+  function place(a) {
+    const r = a.getBoundingClientRect(), w = pop.offsetWidth;
+    pop.style.left = `${Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8)) + scrollX}px`;
+    pop.style.top = `${r.bottom + scrollY + 6}px`;
+  }
+  function showPop(a) {
+    clearTimeout(hideTimer);
+    if (popFor === a) return;
+    hidePop();
+    const t = a._tok;
+    popFor = a;
+    a.setAttribute('aria-describedby', 'pop');
+    const lexLine = el('p', { class: 'pd' }, t.x ? 'Definition pending: no local lexicon entry for this tag yet.' : 'Loading definition…');
+    pop.replaceChildren(
+      el('p', { class: 'pw', lang: a._nt ? 'grc' : 'he', dir: a._nt ? 'ltr' : 'rtl' }, t.w),
+      el('p', null, `${t.t} — “${t.g}”`),
+      el('p', { class: 'pm' }, `${t.s || 'no tag'} · ${t.m}${t.o ? ` · also ${t.o.join(', ')}` : ''}`),
+      lexLine,
+      t.x || !t.s ? null : el('a', { href: `#/lex/${t.s}` }, 'Open full definition →'));
+    pop.hidden = false;
+    place(a);
+    if (!t.x && t.s) lexChunk(t.s).then(c => {
+      const e = c[t.s];
+      if (popFor !== a) return;
+      lexLine.textContent = e ? `${e.l || t.s} (${e.t}): ${e.g}. ${e.d.length > 220 ? e.d.slice(0, 220) + '…' : e.d}` : 'Definition pending.';
+      place(a);
+    }).catch(() => { lexLine.textContent = 'Definition could not be loaded.'; });
+  }
+  main.addEventListener('mouseover', e => { const a = e.target.closest('.tok'); if (a) showPop(a); });
+  main.addEventListener('mouseout', e => { if (e.target.closest('.tok') && !e.relatedTarget?.closest?.('.tok, #pop')) hideSoon(); });
+  main.addEventListener('focusin', e => { const a = e.target.closest('.tok'); if (a) showPop(a); else hidePop(); });
+  main.addEventListener('focusout', e => { if (!e.relatedTarget?.closest?.('#pop')) hideSoon(); });
+  pop.addEventListener('mouseover', () => clearTimeout(hideTimer));
+  pop.addEventListener('mouseout', e => { if (!e.relatedTarget?.closest?.('#pop, .tok')) hideSoon(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) { const a = popFor; a?.focus(); hidePop(); } });  // focus first: focusin's showPop(a) is then a no-op, so the popover can't reopen
+
+  // ---- reference form and pickers ----
+  const err = $('qerr');
+  $('go').addEventListener('submit', e => {
+    e.preventDefault();
+    const r = parseRef($('q').value, books);
+    err.hidden = !r.error;
+    err.textContent = r.error || '';
+    $('q').setAttribute('aria-invalid', r.error ? 'true' : 'false');
+    if (!r.error) { $('q').value = ''; location.hash = `#/${refId(r.b, r.c, r.v)}`; }
+  });
+  $('q').addEventListener('input', () => { err.hidden = true; $('q').removeAttribute('aria-invalid'); });
+  const pick = (c, v) => { location.hash = `#/${$('book').value}.${c ?? 1}.${v ?? 1}`; };
+  $('book').addEventListener('change', () => pick());
+  $('chap').addEventListener('change', () => pick($('chap').value));
+  $('verse').addEventListener('change', () => pick($('chap').value, $('verse').value));
+
+  Promise.all([getJSON('data/books.json'), getJSON('data/progress.json')]).then(([b, p]) => {
+    books = b; progress = p;
+    window.addEventListener('hashchange', route);
+    route();
+  }).catch(e => { main.replaceChildren(el('p', { class: 'err' }, `Could not load data: ${e.message}`)); });
+}

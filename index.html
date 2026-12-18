@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verse Study</title>
+<meta name="description" content="Verse-by-verse Bible study: parallel KJV/ASV text, context, cross references, and Greek/Hebrew words linked to lexicon definitions.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="#/">Verse Study</a>
+    <form id="go" role="search" novalidate>
+      <label for="q">Reference</label>
+      <input id="q" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="John 16:13" aria-describedby="qerr">
+      <button type="submit">Go</button>
+    </form>
+    <div class="pick" role="group" aria-label="Choose passage">
+      <label>Book <select id="book"></select></label>
+      <label>Chapter <select id="chap"></select></label>
+      <label>Verse <select id="verse"></select></label>
+    </div>
+  </div>
+</header>
+<p id="qerr" class="err wrap" role="alert" hidden></p>
+<main id="main" class="wrap" tabindex="-1"><p>Loading…</p></main>
+<div id="pop" role="tooltip" hidden></div>
+<footer class="wrap foot">
+  <p>Independent study site. Texts and data from public-domain and openly licensed sources — <a href="#/about">sources, licenses &amp; coverage</a>.</p>
+</footer>
+<noscript><p class="wrap">Verse Study needs JavaScript to load its local data files.</p></noscript>
+</body>
+</html>
